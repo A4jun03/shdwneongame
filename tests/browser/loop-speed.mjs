@@ -1,0 +1,22 @@
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
+const browser = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true, defaultViewport: { width: 1280, height: 720 } });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const page = await browser.newPage();
+await page.goto('http://localhost:4173/?debug', { waitUntil: 'networkidle0' });
+await wait(1000);
+await page.evaluate(() => { window.__game.scene.getScene('MenuScene')._start('level1'); });
+await wait(1500);
+const r = await page.evaluate(async () => {
+  const g = window.__game; const s = g.scene.getScene('GameScene');
+  let steps = 0, posts = 0, deltas = [];
+  g.events.on('prestep', (t, d) => { steps++; if (deltas.length < 2000) deltas.push(d); });
+  s.events.on('postupdate', () => { posts++; });
+  const c0 = s.clock; const t0 = performance.now();
+  await new Promise((r) => setTimeout(r, 3000));
+  const wall = (performance.now() - t0) / 1000;
+  const avg = deltas.reduce((a, b) => a + b, 0) / Math.max(1, deltas.length);
+  return { wallSec: wall.toFixed(2), gameStepsPerSec: (steps / wall).toFixed(1), sceneUpdatesPerSec: (posts / wall).toFixed(1), avgDeltaMs: avg.toFixed(1), gameClockAdvance: (s.clock - c0).toFixed(3), phaserFps: g.loop.actualFps.toFixed(1), targetFps: g.loop.targetFps };
+});
+console.log(JSON.stringify(r));
+await browser.close();

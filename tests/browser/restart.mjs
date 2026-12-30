@@ -1,0 +1,22 @@
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
+const browser = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true, defaultViewport: { width: 1280, height: 720 } });
+const page = await browser.newPage();
+const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await page.goto('http://localhost:4173/?debug', { waitUntil: 'networkidle0' });
+await wait(1200);
+await page.click('canvas');
+await page.evaluate(() => { window.__game.scene.getScene('GameScene').player.hp = 0; });
+await wait(500);
+const over = await page.evaluate(() => { const s = window.__game.scene.getScene('GameScene'); return { gameOver: s.gameOver, text: s.centerText.text }; });
+console.log('game over:', JSON.stringify(over));
+await page.keyboard.press('Enter'); await wait(800);
+const after = await page.evaluate(() => { const s = window.__game.scene.getScene('GameScene'); return { gameOver: s.gameOver, hp: s.player.hp, enemies: s.enemies.length }; });
+console.log('after ENTER:', JSON.stringify(after));
+// Duplicate-listener check: one Q press should advance exactly one weapon
+await page.keyboard.press('KeyQ'); await wait(300);
+const q = await page.evaluate(() => { const s = window.__game.scene.getScene('GameScene'); return s.weapons.current.def.id; });
+console.log('after one Q press weapon =', q, '(expected rifle)');
+console.log('errors', errs.length ? errs : 'none');
+await browser.close();
